@@ -11,5 +11,5 @@
     "beautifulsoup4==4.12.3",
     "aiohttp==3.10.5"
   ],
-  "version": "2.0.0b1"
+  "version": "2.0.0b2"
 }
