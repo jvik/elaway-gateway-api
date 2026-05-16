@@ -8,12 +8,10 @@ export ELAWAY_CLIENT_SECRET=$(jq --raw-output '.elaway_client_secret' /data/opti
 export CLIENT_ID=$(jq --raw-output '.client_id' /data/options.json)
 export PORT=$(jq --raw-output '.port' /data/options.json)
 
-echo "Starter Elaway Gateway API med originale Docker-innstillinger..."
+echo "Starter Elaway Gateway API..."
 
-# Dette trikset henter den opprinnelige kommandoen som imaget ditt ble født med!
-if [ -n "$@" ]; then
-    exec "$@"
-else
-    # Hvis imaget bruker en standard CMD/Entrypoint i bakgrunnen
-    exec npm start 2>/dev/null || exec node index.js 2>/dev/null || exec node dist/main.js
-fi
+# Gå til app-mappen på innsiden av imaget ditt
+cd /app
+
+# Start Node med den nøyaktige stien fra din originale Dockerfile
+exec node dist/src/main.js
