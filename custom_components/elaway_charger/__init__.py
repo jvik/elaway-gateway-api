@@ -33,8 +33,7 @@ MQTT_TOPIC_BUTTON_STOP = "homeassistant/button/charger/stop"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Setter opp Elaway fra en config entry (Config Flow)."""
-    # Hent URL-er fra config flow lagringen
+    """Setter opp Elaway fra en config entry."""
     charger_api_url = entry.data[CONF_CHARGER_API_URL]
     charger_start_url = entry.data[CONF_CHARGER_START_URL]
     charger_stop_url = entry.data[CONF_CHARGER_STOP_URL]
@@ -46,7 +45,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     success = await charger_manager.async_setup()
     
     if success:
-        # Lagre instansen i hass.data så vi kan fjerne den ved avinnstallering
         hass.data.setdefault(DOMENE, {})
         hass.data[DOMENE][entry.entry_id] = charger_manager
         return True
@@ -55,13 +53,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Fjerner en Elaway-konfigurasjon (bruker trykker 'Slett')."""
+    """Fjerner en Elaway-konfigurasjon."""
     charger_manager: ElawayChargerIntegration = hass.data[DOMENE].get(entry.entry_id)
-    
     if charger_manager:
         await charger_manager.async_unload()
         hass.data[DOMENE].pop(entry.entry_id)
-        
     return True
 
 
@@ -83,23 +79,11 @@ class ElawayChargerIntegration:
             self._session = async_get_clientsession(self.hass)
             await self.publish_discovery()
             
-            # Subscribe to button topics
-            await mqtt.async_subscribe(
-                self.hass,
-                MQTT_TOPIC_BUTTON_START,
-                self._handle_start_button,
-                1
-            )
-            await mqtt.async_subscribe(
-                self.hass,
-                MQTT_TOPIC_BUTTON_STOP,
-                self._handle_stop_button,
-                1
-            )
+            await mqtt.async_subscribe(self.hass, MQTT_TOPIC_BUTTON_START, self._handle_start_button, 1)
+            await mqtt.async_subscribe(self.hass, MQTT_TOPIC_BUTTON_STOP, self._handle_stop_button, 1)
             
-            # Start fetching loop
             self._fetch_task = asyncio.create_task(self._fetch_loop())
-            _LOGGER.info("Elaway charger integration set up successfully")
+            _LOGGER.info("Elaway charger integration med UI-støtte startet.")
             return True
         except Exception as e:
             _LOGGER.error(f"Failed to set up Elaway charger integration: {e}")
@@ -141,76 +125,99 @@ class ElawayChargerIntegration:
             _LOGGER.error(f"Error stopping charger: {e}")
 
     async def publish_discovery(self) -> None:
-        """Publish Home Assistant MQTT Discovery configs."""
-        # ... (Behold all den eksisterende koden din for publish_discovery her uendret) ...
-        sensor_config = {
-            "name": "Elaway Charger Price Per Kwh",
-            "state_topic": f"{MQTT_TOPIC_SENSOR}/state",
-            "unit_of_measurement": "NOK/kWh",
-            "device_class": "monetary"
-        }
-        fixedfee_config = {
-            "name": "Elaway Charger Fixed fee per Kwh",
-            "state_topic": f"{MQTT_TOPIC_FIXEDFEE}/state",
-            "unit_of_measurement": "NOK/kWh",
-            "device_class": "monetary"
-        }
-        sessionenergy_config = {
-            "name": "Elaway Current session energy",
-            "state_topic": f"{MQTT_TOPIC_SESSIONENERGY}/state",
-            "unit_of_measurement": "kWh",
-            "device_class": "energy_storage"
-        }
-        sessionpower_config = {
-            "name": "Elaway Current session Power",
-            "state_topic": f"{MQTT_TOPIC_SESSIONPOWER}/state",
-            "unit_of_measurement": "W",
-            "device_class": "energy"
-        }
-        sessiontotal_config = {
-            "name": "Elaway Session total NOK",
-            "state_topic": f"{MQTT_TOPIC_SESSIONTOTAL}/state",
-            "unit_of_measurement": "NOK",
-            "device_class": "monetary"
-        }
-        timestarted_config = {
-            "name": "Elaway Session start",
-            "state_topic": f"{MQTT_TOPIC_TIMESTARTED}/state",
-        }
-        tariff_config = {
-            "name": "Elaway tariff",
-            "state_topic": f"{MQTT_TOPIC_TARIFF}/state",
-        }
-        monthenergy_config = {
-            "name": "Elaway Monthly Energy",
-            "state_topic": f"{MQTT_TOPIC_MONTHENERGY}/state",
-            "unit_of_measurement": "kWh",
-            "device_class": "energy"
-        }
-        available_config = {
-            "name": "Elaway EV Charger Status",
-            "state_topic": f"{MQTT_TOPIC_BINARY_SENSOR_STATUS}/state",
-            "device_class": "connectivity",
-            "payload_on": "1",
-            "payload_off": "0"
+        """Publish Home Assistant MQTT Discovery configs koblet til felles enhet (UI)."""
+        
+        # Felles Device-info slik at alt grupperes på ett sted i UI
+        device_info = {
+            "identifiers": ["elaway_ev_charger_device"],
+            "name": "Elaway EV Charger",
+            "manufacturer": "Elaway Custom Integration",
+            "model": "Smart Charger Station"
         }
 
-        await mqtt.async_publish(self.hass, "homeassistant/sensor/charger/config", json.dumps(sensor_config), retain=True)
-        
-        switch_start_config = {"name": "Start Elaway Charging", "command_topic": MQTT_TOPIC_BUTTON_START}
-        await mqtt.async_publish(self.hass, "homeassistant/button/charger_start/config", json.dumps(switch_start_config), retain=True)
+        base_configs = {
+            "sensor/pricePerKwh": {
+                "name": "Price Per kWh",
+                "state_topic": f"{MQTT_TOPIC_SENSOR}/state",
+                "unit_of_measurement": "NOK/kWh",
+                "device_class": "monetary",
+                "unique_id": "elaway_price_per_kwh"
+            },
+            "sensor/fixedfee": {
+                "name": "Fixed Fee Per kWh",
+                "state_topic": f"{MQTT_TOPIC_FIXEDFEE}/state",
+                "unit_of_measurement": "NOK/kWh",
+                "device_class": "monetary",
+                "unique_id": "elaway_fixed_fee"
+            },
+            "sensor/sessionenergy": {
+                "name": "Current Session Energy",
+                "state_topic": f"{MQTT_TOPIC_SESSIONENERGY}/state",
+                "unit_of_measurement": "kWh",
+                "device_class": "energy",
+                "state_class": "total",
+                "unique_id": "elaway_session_energy"
+            },
+            "sensor/sessionpower": {
+                "name": "Current Session Power",
+                "state_topic": f"{MQTT_TOPIC_SESSIONPOWER}/state",
+                "unit_of_measurement": "W",
+                "device_class": "power",
+                "state_class": "measurement",
+                "unique_id": "elaway_session_power"
+            },
+            "sensor/sessiontotal": {
+                "name": "Session Total Cost",
+                "state_topic": f"{MQTT_TOPIC_SESSIONTOTAL}/state",
+                "unit_of_measurement": "NOK",
+                "device_class": "monetary",
+                "unique_id": "elaway_session_total"
+            },
+            "sensor/timestarted": {
+                "name": "Session Started At",
+                "state_topic": f"{MQTT_TOPIC_TIMESTARTED}/state",
+                "unique_id": "elaway_time_started"
+            },
+            "sensor/tariff": {
+                "name": "Tariff Name",
+                "state_topic": f"{MQTT_TOPIC_TARIFF}/state",
+                "unique_id": "elaway_tariff_name"
+            },
+            "sensor/monthenergy": {
+                "name": "Monthly Energy",
+                "state_topic": f"{MQTT_TOPIC_MONTHENERGY}/state",
+                "unit_of_measurement": "kWh",
+                "device_class": "energy",
+                "state_class": "total_increasing",
+                "unique_id": "elaway_month_energy"
+            },
+            "binary_sensor/available": {
+                "name": "Status",
+                "state_topic": f"{MQTT_TOPIC_BINARY_SENSOR_STATUS}/state",
+                "device_class": "connectivity",
+                "payload_on": "1",
+                "payload_off": "0",
+                "unique_id": "elaway_status_available"
+            },
+            "button/charger_start": {
+                "name": "Start Charging",
+                "command_topic": MQTT_TOPIC_BUTTON_START,
+                "payload_press": "START",
+                "unique_id": "elaway_button_start"
+            },
+            "button/charger_stop": {
+                "name": "Stop Charging",
+                "command_topic": MQTT_TOPIC_BUTTON_STOP,
+                "payload_press": "STOP",
+                "unique_id": "elaway_button_stop"
+            }
+        }
 
-        switch_stop_config = {"name": "Stop Elaway Charging", "command_topic": MQTT_TOPIC_BUTTON_STOP}
-        await mqtt.async_publish(self.hass, "homeassistant/button/charger_stop/config", json.dumps(switch_stop_config), retain=True)
-        
-        await mqtt.async_publish(self.hass, "homeassistant/sensor/charger/fixedfee/config", json.dumps(fixedfee_config), retain=True)
-        await mqtt.async_publish(self.hass, "homeassistant/sensor/charger/sessionenergy/config", json.dumps(sessionenergy_config), retain=True)
-        await mqtt.async_publish(self.hass, "homeassistant/sensor/charger/sessionpower/config", json.dumps(sessionpower_config), retain=True)
-        await mqtt.async_publish(self.hass, "homeassistant/sensor/charger/sessiontotal/config", json.dumps(sessiontotal_config), retain=True)
-        await mqtt.async_publish(self.hass, "homeassistant/sensor/charger/timestarted/config", json.dumps(timestarted_config), retain=True)
-        await mqtt.async_publish(self.hass, "homeassistant/sensor/charger/tariff/config", json.dumps(tariff_config), retain=True)
-        await mqtt.async_publish(self.hass, "homeassistant/sensor/charger/monthenergy/config", json.dumps(monthenergy_config), retain=True)
-        await mqtt.async_publish(self.hass, "homeassistant/binary_sensor/charger/available/config", json.dumps(available_config), retain=True)
+        # Send alle konfigurasjoner til MQTT Discovery i Home Assistant
+        for entity_path, config in base_configs.items():
+            config["device"] = device_info  # Legg til enhetskobling
+            discovery_topic = f"homeassistant/{entity_path}/config"
+            await mqtt.async_publish(self.hass, discovery_topic, json.dumps(config), retain=True)
 
     async def _fetch_loop(self) -> None:
         """Main fetch loop - runs every 60 seconds."""
@@ -226,7 +233,6 @@ class ElawayChargerIntegration:
 
     async def fetch_and_publish(self) -> None:
         """Fetch charger data and publish to MQTT."""
-        # ... (Behold resten av fetch_and_publish koden din helt uendret her) ...
         try:
             async with self._session.get(self.charger_api_url) as resp:
                 if resp.status != 200:
