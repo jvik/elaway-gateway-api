@@ -1,14 +1,13 @@
 name: "Elaway Gateway API"
-description: "Gateway API for Elaway levert av jvik. HAOS integration by @strutings"
+description: "Gateway API for Elaway levert av jvik"
 version: "1.0.0"
 slug: "elaway_gateway_api"
+host_network: true
 arch:
   - aarch64
   - amd64
   - armv7
 init: false
-ports:
-  3000/tcp: 3000
 options:
   elaway_user: ""
   elaway_password: ""
