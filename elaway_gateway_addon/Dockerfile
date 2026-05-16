@@ -1,5 +1,18 @@
 FROM jvik/elaway-gateway-api:latest
 
+# Installer jq for å kunne lese Home Assistant sin konfigurasjonsfil
+USER root
+RUN apt-get update && apt-get install -y jq && rm -rf /var/lib/apt/lists/*
+
 EXPOSE 3000
 
-CMD [ "/bin/sh", "-c", "export ELAWAY_USER=$(bashio::config 'elaway_user') && export ELAWAY_PASSWORD=$(bashio::config 'elaway_password') && export ELAWAY_CLIENT_ID=$(bashio::config 'elaway_client_id') && export ELAWAY_CLIENT_SECRET=$(bashio::config 'elaway_client_secret') && export CLIENT_ID=$(bashio::config 'client_id') && export PORT=$(bashio::config 'port') && node dist/main.js" ]
+# Vi henter variablene direkte fra /data/options.json, eksporterer dem, 
+# går til riktig mappe (/app) og starter appen din
+CMD [ "/bin/sh", "-c", "\
+export ELAWAY_USER=$(jq --raw-output '.elaway_user' /data/options.json) && \
+export ELAWAY_PASSWORD=$(jq --raw-output '.elaway_password' /data/options.json) && \
+export ELAWAY_CLIENT_ID=$(jq --raw-output '.elaway_client_id' /data/options.json) && \
+export ELAWAY_CLIENT_SECRET=$(jq --raw-output '.elaway_client_secret' /data/options.json) && \
+export CLIENT_ID=$(jq --raw-output '.client_id' /data/options.json) && \
+export PORT=$(jq --raw-output '.port' /data/options.json) && \
+cd /app && node dist/main.js" ]
