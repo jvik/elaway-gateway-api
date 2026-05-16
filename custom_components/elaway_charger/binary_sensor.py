@@ -28,6 +28,8 @@ class ElawayBinarySensor(CoordinatorEntity, BinarySensorEntity):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMENE, "elaway_charger_device")},
             name="Elaway EV Charger",
+            manufacturer="Utviklet av Eirik Skorstad",
+            model="Zaptec Charger Station",
         )
 
     @property
